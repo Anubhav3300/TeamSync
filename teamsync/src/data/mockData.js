@@ -1,4 +1,6 @@
 
+import { getRelativeDateKey } from '../utils/dateUtils';
+
 export const initialTeamMembers = [
   {
     id: 'usr-1',
@@ -87,7 +89,7 @@ export const initialProjects = [
     totalTasks: 36,
     manager: 'Rohan Verma',
     managerAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-24',
+    dueDate: getRelativeDateKey(12),
     members: ['usr-1', 'usr-2', 'usr-3'],
     color: '#3B82F6',
     icon: '✈️'
@@ -104,7 +106,7 @@ export const initialProjects = [
     totalTasks: 85,
     manager: 'David Kim',
     managerAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-11-15',
+    dueDate: getRelativeDateKey(25),
     members: ['usr-2', 'usr-3', 'usr-6'],
     color: '#8B5CF6',
     icon: '🤖'
@@ -121,7 +123,7 @@ export const initialProjects = [
     totalTasks: 150,
     manager: 'Rohan Verma',
     managerAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-09-30',
+    dueDate: getRelativeDateKey(4),
     members: ['usr-1', 'usr-2', 'usr-4'],
     color: '#10B981',
     icon: '💳'
@@ -138,7 +140,7 @@ export const initialProjects = [
     totalTasks: 60,
     manager: 'Rohan Verma',
     managerAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-24',
+    dueDate: getRelativeDateKey(16),
     members: ['usr-1', 'usr-3', 'usr-5'],
     color: '#6366F1',
     icon: '🛒'
@@ -155,7 +157,7 @@ export const initialProjects = [
     totalTasks: 40,
     manager: 'Mike Turner',
     managerAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-11-02',
+    dueDate: getRelativeDateKey(9),
     members: ['usr-5', 'usr-3'],
     color: '#F59E0B',
     icon: '📣'
@@ -172,7 +174,7 @@ export const initialProjects = [
     totalTasks: 30,
     manager: 'Alex Rivera',
     managerAvatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-18',
+    dueDate: getRelativeDateKey(6),
     members: ['usr-6', 'usr-2'],
     color: '#10B981',
     icon: '🛡️'
@@ -191,7 +193,7 @@ export const initialTasks = [
     assigneeId: 'usr-2',
     assigneeName: 'David Kim',
     assigneeAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-12',
+    dueDate: getRelativeDateKey(0),
     commentsCount: 2,
     attachmentsCount: 1,
     subtasks: [
@@ -202,6 +204,10 @@ export const initialTasks = [
     comments: [
       { id: 'c-1', author: 'Rohan Verma', time: '2 hours ago', text: 'Please ensure rate limits are clearly specified in header tables.' },
       { id: 'c-2', author: 'David Kim', time: '1 hour ago', text: 'Added the 429 Retry-After header documentation!' }
+    ],
+    activityHistory: [
+      { id: 'act-101-1', action: 'created', detail: 'Task created and assigned to David Kim', actor: 'Rohan Verma', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() },
+      { id: 'act-101-2', action: 'updated', detail: 'Priority set to HIGH', actor: 'Rohan Verma', timestamp: new Date(Date.now() - 3600000 * 4).toISOString() }
     ]
   },
   {
@@ -215,14 +221,17 @@ export const initialTasks = [
     assigneeId: 'usr-3',
     assigneeName: 'Elena Rostova',
     assigneeAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-15',
+    dueDate: getRelativeDateKey(3),
     commentsCount: 0,
     attachmentsCount: 0,
     subtasks: [
       { id: 'st-4', text: 'Gather PR summaries from GitHub', done: true },
       { id: 'st-5', text: 'Format markdown changelog', done: false }
     ],
-    comments: []
+    comments: [],
+    activityHistory: [
+      { id: 'act-102-1', action: 'created', detail: 'Task created and assigned to Elena Rostova', actor: 'Rohan Verma', timestamp: new Date(Date.now() - 86400000).toISOString() }
+    ]
   },
   {
     id: 'tsk-103',
@@ -235,7 +244,7 @@ export const initialTasks = [
     assigneeId: 'usr-2',
     assigneeName: 'David Kim',
     assigneeAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-10',
+    dueDate: getRelativeDateKey(-2),
     commentsCount: 4,
     attachmentsCount: 1,
     subtasks: [
@@ -245,6 +254,10 @@ export const initialTasks = [
     ],
     comments: [
       { id: 'c-3', author: 'Alex Rivera', time: 'Yesterday', text: 'Remember to enforce PKCE on mobile auth callbacks.' }
+    ],
+    activityHistory: [
+      { id: 'act-103-1', action: 'created', detail: 'Task created for Travel Booking Platform', actor: 'Rohan Verma', timestamp: new Date(Date.now() - 86400000 * 5).toISOString() },
+      { id: 'act-103-2', action: 'updated', detail: 'Status moved to IN PROGRESS', actor: 'David Kim', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() }
     ]
   },
   {
@@ -258,14 +271,18 @@ export const initialTasks = [
     assigneeId: 'usr-5',
     assigneeName: 'Mike Turner',
     assigneeAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-14',
+    dueDate: getRelativeDateKey(1),
     commentsCount: 5,
     attachmentsCount: 2,
     subtasks: [
       { id: 'st-9', text: 'Copywriting pass with legal approval', done: true },
       { id: 'st-10', text: 'A/B testing setup in PostHog', done: true }
     ],
-    comments: []
+    comments: [],
+    activityHistory: [
+      { id: 'act-104-1', action: 'created', detail: 'Task created for Q4 Marketing Campaign', actor: 'Mike Turner', timestamp: new Date(Date.now() - 86400000 * 3).toISOString() },
+      { id: 'act-104-2', action: 'updated', detail: 'Status moved to REVIEW', actor: 'Mike Turner', timestamp: new Date(Date.now() - 3600000 * 6).toISOString() }
+    ]
   },
   {
     id: 'tsk-105',
@@ -278,7 +295,7 @@ export const initialTasks = [
     assigneeId: 'usr-2',
     assigneeName: 'David Kim',
     assigneeAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-05',
+    dueDate: getRelativeDateKey(-5),
     commentsCount: 3,
     attachmentsCount: 0,
     subtasks: [
@@ -286,7 +303,11 @@ export const initialTasks = [
       { id: 'st-12', text: 'Load test 5,000 req/sec', done: true }
     ],
     comments: [
-      { id: 'c-4', author: 'Rohan Verma', time: 'Oct 5', text: 'Passed load testing with 0 duplicate charges. Great job!' }
+      { id: 'c-4', author: 'Rohan Verma', time: '3 days ago', text: 'Passed load testing with 0 duplicate charges. Great job!' }
+    ],
+    activityHistory: [
+      { id: 'act-105-1', action: 'created', detail: 'Task created and assigned to David Kim', actor: 'Rohan Verma', timestamp: new Date(Date.now() - 86400000 * 7).toISOString() },
+      { id: 'act-105-2', action: 'completed', detail: 'Task marked as DONE', actor: 'David Kim', timestamp: new Date(Date.now() - 86400000 * 3).toISOString() }
     ]
   },
   {
@@ -300,13 +321,17 @@ export const initialTasks = [
     assigneeId: 'usr-6',
     assigneeName: 'Alex Rivera',
     assigneeAvatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-06',
+    dueDate: getRelativeDateKey(-4),
     commentsCount: 1,
     attachmentsCount: 1,
     subtasks: [
       { id: 'st-13', text: 'Cache node_modules and turbo build', done: true }
     ],
-    comments: []
+    comments: [],
+    activityHistory: [
+      { id: 'act-106-1', action: 'created', detail: 'Task created for Security Audit & Compliance', actor: 'Alex Rivera', timestamp: new Date(Date.now() - 86400000 * 6).toISOString() },
+      { id: 'act-106-2', action: 'completed', detail: 'Task marked as DONE', actor: 'Alex Rivera', timestamp: new Date(Date.now() - 86400000 * 2).toISOString() }
+    ]
   },
   {
     id: 'tsk-107',
@@ -319,14 +344,18 @@ export const initialTasks = [
     assigneeId: 'usr-3',
     assigneeName: 'Elena Rostova',
     assigneeAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-18',
+    dueDate: getRelativeDateKey(-1),
     commentsCount: 2,
     attachmentsCount: 0,
     subtasks: [
       { id: 'st-14', text: 'Test safe area insets on iPhone 16 Pro', done: true },
       { id: 'st-15', text: 'Verify dark mode contrast ratios', done: false }
     ],
-    comments: []
+    comments: [],
+    activityHistory: [
+      { id: 'act-107-1', action: 'created', detail: 'Task created and assigned to Elena Rostova', actor: 'Rohan Verma', timestamp: new Date(Date.now() - 86400000 * 4).toISOString() },
+      { id: 'act-107-2', action: 'updated', detail: 'Status moved to IN PROGRESS', actor: 'Elena Rostova', timestamp: new Date(Date.now() - 86400000).toISOString() }
+    ]
   },
   {
     id: 'tsk-108',
@@ -339,11 +368,14 @@ export const initialTasks = [
     assigneeId: 'usr-6',
     assigneeName: 'Alex Rivera',
     assigneeAvatar: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150&auto=format&fit=crop&q=80',
-    dueDate: '2026-10-22',
+    dueDate: getRelativeDateKey(5),
     commentsCount: 1,
     attachmentsCount: 0,
     subtasks: [],
-    comments: []
+    comments: [],
+    activityHistory: [
+      { id: 'act-108-1', action: 'created', detail: 'Task created for AI Content Generator', actor: 'David Kim', timestamp: new Date(Date.now() - 3600000 * 12).toISOString() }
+    ]
   }
 ];
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import {
   Target,
   Zap,
@@ -16,72 +16,131 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronUp,
-  Kanban
+  Kanban,
+  FolderPlus,
+  UserPlus,
+  BellRing,
+  AlertTriangle,
+  X
 } from 'lucide-react';
 import DeadlineCalendar from './DeadlineCalendar';
 import DeadlineScheduleModal from './modals/DeadlineScheduleModal';
+import {
+  getRelativeDeadlineLabel,
+  isTaskOverdue,
+  parseDateKey
+} from '../utils/dateUtils';
+import {
+  filterTasksByDeadlineScope,
+  getDeadlineSummary,
+  getPriorityMeta
+} from '../utils/taskUtils';
 
 function DashboardView({
   currentUser,
   projects = [],
   tasks = [],
-  teamMembers = [],
+  activeReminders = [],
+  onDismissReminder,
   onNavigateToProjects,
   onNavigateToTasks,
   onNavigateToKanban,
   onNavigateToTeam,
+  onNavigateToNotifications,
   onTaskClick,
   onToggleTaskComplete,
   onUpdateTaskStatus,
   onOpenCreateProject,
   onOpenCreateTask,
-  onClearAllProjects,
   onLoadSampleData,
   onExportReport
 }) {
   const [taskViewFilter, setTaskViewFilter] = useState('my-tasks');
+  const [deadlineScope, setDeadlineScope] = useState('ALL');
   const [showCompleted, setShowCompleted] = useState(false);
   const [isDeadlineScheduleOpen, setIsDeadlineScheduleOpen] = useState(true);
   const [isFullCalendarModalOpen, setIsFullCalendarModalOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   const userName = currentUser?.name || 'User';
   const firstName = userName.split(' ')[0];
   const isCleanWorkspace = projects.length === 0;
 
-  const userAssignedTasks = tasks.filter(t => {
-    if (!currentUser) return false;
-    const matchId = t.assigneeId === currentUser.id;
-    const matchName = t.assigneeName && currentUser.name &&
-      t.assigneeName.toLowerCase().trim() === currentUser.name.toLowerCase().trim();
-    return matchId || matchName;
-  });
-
-  const myRelevantTasks = userAssignedTasks.length > 0
-    ? userAssignedTasks
-    : tasks.filter(t => {
-      const isManager = projects.some(p => p.manager === currentUser?.name && p.id === t.projectId);
-      return isManager || currentUser?.systemRole === 'Admin';
+  const myRelevantTasks = useMemo(() => {
+    const userAssigned = tasks.filter((t) => {
+      if (!currentUser) return false;
+      const matchId = t.assigneeId === currentUser.id;
+      const matchName =
+        t.assigneeName &&
+        currentUser.name &&
+        t.assigneeName.toLowerCase().trim() === currentUser.name.toLowerCase().trim();
+      return matchId || matchName;
     });
 
-  const myPendingTasks = myRelevantTasks.filter(t => t.status !== 'DONE');
-  const myCompletedTasks = myRelevantTasks.filter(t => t.status === 'DONE');
-  const myInProgressTasks = myRelevantTasks.filter(t => t.status === 'IN PROGRESS');
+    if (userAssigned.length > 0) return userAssigned;
 
-  const allPendingTasks = tasks.filter(t => t.status !== 'DONE');
-  const allCompletedTasks = tasks.filter(t => t.status === 'DONE');
+    return tasks.filter((t) => {
+      const isManager = projects.some(
+        (p) => p.manager === currentUser?.name && p.id === t.projectId
+      );
+      return isManager || currentUser?.systemRole === 'Admin';
+    });
+  }, [tasks, projects, currentUser]);
 
-  const activeProjectsCount = projects.filter(p => p.status !== 'Completed').length;
-  const urgentTasks = tasks.filter(t => t.status !== 'DONE' && t.priority === 'HIGH');
+  const myPendingTasks = useMemo(
+    () => myRelevantTasks.filter((t) => t.status !== 'DONE'),
+    [myRelevantTasks]
+  );
+  const myCompletedTasks = useMemo(
+    () => myRelevantTasks.filter((t) => t.status === 'DONE'),
+    [myRelevantTasks]
+  );
+  const myInProgressTasks = useMemo(
+    () => myRelevantTasks.filter((t) => t.status === 'IN PROGRESS'),
+    [myRelevantTasks]
+  );
 
-  const currentTaskList = (taskViewFilter === 'my-tasks' ? myPendingTasks : allPendingTasks);
-  const currentCompletedList = (taskViewFilter === 'my-tasks' ? myCompletedTasks : allCompletedTasks);
+  const allPendingTasks = useMemo(() => tasks.filter((t) => t.status !== 'DONE'), [tasks]);
+  const allCompletedTasks = useMemo(() => tasks.filter((t) => t.status === 'DONE'), [tasks]);
+
+  const deadlineSummary = useMemo(() => getDeadlineSummary(tasks), [tasks]);
+  const activeProjectsCount = useMemo(
+    () => projects.filter((p) => p.status !== 'Completed').length,
+    [projects]
+  );
+
+  const baseTaskList = taskViewFilter === 'my-tasks' ? myPendingTasks : allPendingTasks;
+
+  const currentTaskList = useMemo(
+    () => filterTasksByDeadlineScope(baseTaskList, deadlineScope),
+    [baseTaskList, deadlineScope]
+  );
+
+  const currentCompletedList =
+    taskViewFilter === 'my-tasks' ? myCompletedTasks : allCompletedTasks;
 
   const totalMyTasks = myPendingTasks.length + myCompletedTasks.length;
-  const myCompletionRate = totalMyTasks > 0 ? Math.round((myCompletedTasks.length / totalMyTasks) * 100) : 100;
+  const myCompletionRate =
+    totalMyTasks > 0 ? Math.round((myCompletedTasks.length / totalMyTasks) * 100) : 100;
+
+  const upcomingDeadlinesList = useMemo(() => {
+    return allPendingTasks
+      .filter((t) => Boolean(t.dueDate))
+      .slice()
+      .sort((a, b) => (parseDateKey(a.dueDate) || 0) - (parseDateKey(b.dueDate) || 0))
+      .slice(0, 4);
+  }, [allPendingTasks]);
 
   const totalUpcomingDeadlines =
-    tasks.filter((t) => t.dueDate && t.status !== 'DONE').length +
+    allPendingTasks.filter((t) => t.dueDate).length +
     projects.filter((p) => p.dueDate && p.status !== 'Completed').length;
+
+  const handleDismissBanner = useCallback(() => {
+    setBannerDismissed(true);
+    if (onDismissReminder && activeReminders[0]?.reminderKey) {
+      onDismissReminder(activeReminders[0].reminderKey);
+    }
+  }, [activeReminders, onDismissReminder]);
 
   if (isCleanWorkspace) {
     return (
@@ -149,22 +208,6 @@ function DashboardView({
             </span>
           </div>
         </div>
-
-        <div className="card" style={{ marginTop: '24px', textAlign: 'center', padding: '36px 24px' }}>
-          <div style={{ display: 'inline-flex', padding: '12px', borderRadius: '12px', background: 'var(--primary-light)', color: 'var(--primary)', marginBottom: '12px' }}>
-            <Sparkles size={28} />
-          </div>
-          <h3 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: '8px' }}>
-            Zero Clutter, Maximum Productivity
-          </h3>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', maxWidth: '520px', margin: '0 auto 18px auto' }}>
-            As you create projects and assign tasks, your personalized Left Work queue and Kanban boards will populate here automatically.
-          </p>
-          <button className="btn-secondary" onClick={onLoadSampleData} style={{ fontSize: '0.88rem', display: 'inline-flex', alignItems: 'center', gap: '6px', margin: '0 auto' }}>
-            <Sparkles size={14} />
-            <span>Preview with Sample Projects & Tasks</span>
-          </button>
-        </div>
       </div>
     );
   }
@@ -173,27 +216,90 @@ function DashboardView({
     <div className="page-content">
       <div className="page-header">
         <div className="page-title-group">
-          <h1>
-            Welcome back, {firstName}
-          </h1>
+          <h1>Welcome back, {firstName}</h1>
           <p>
             {myPendingTasks.length > 0
-              ? `You have ${myPendingTasks.length} pending ${myPendingTasks.length === 1 ? 'task' : 'tasks'} waiting for your attention today.`
+              ? `You have ${myPendingTasks.length} pending ${myPendingTasks.length === 1 ? 'task' : 'tasks'}${
+                  deadlineSummary.overdue > 0 ? ` (${deadlineSummary.overdue} overdue)` : ''
+                }.`
               : 'All caught up! No pending tasks assigned to you right now.'}
           </p>
         </div>
 
         <div className="page-header-actions">
-          <button className="btn-secondary" onClick={() => onOpenCreateTask('TO DO')} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => onOpenCreateTask('TO DO')}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
             <Plus size={15} />
             <span>New Task</span>
           </button>
-          <button className="btn-primary" onClick={onOpenCreateProject} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={onOpenCreateProject}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
             <Plus size={16} />
             <span>New Project</span>
           </button>
         </div>
       </div>
+
+      {!bannerDismissed && activeReminders.length > 0 && (
+        <aside
+          className={`deadline-reminder-banner ${
+            deadlineSummary.overdue > 0 ? 'is-overdue' : 'is-today'
+          }`}
+          aria-label="Deadline Reminders"
+        >
+          <div className="deadline-reminder-left">
+            <span className="deadline-reminder-icon">
+              <BellRing size={16} />
+            </span>
+            <div className="deadline-reminder-text">
+              <strong>Deadline Reminder:</strong>{' '}
+              <span>
+                {activeReminders[0].message}
+                {activeReminders.length > 1 ? ` (+${activeReminders.length - 1} more)` : ''}
+              </span>
+            </div>
+          </div>
+
+          <div className="deadline-reminder-actions">
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() =>
+                onNavigateToTasks &&
+                onNavigateToTasks(null, deadlineSummary.overdue > 0 ? 'OVERDUE' : 'TODAY')
+              }
+            >
+              Review Tasks
+            </button>
+            {onNavigateToNotifications && (
+              <button
+                type="button"
+                className="deadline-reminder-link"
+                onClick={onNavigateToNotifications}
+              >
+                All Alerts
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-clear-btn"
+              onClick={handleDismissBanner}
+              aria-label="Dismiss reminder"
+              title="Dismiss reminder"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </aside>
+      )}
 
       <div className="stats-grid">
         <div className="stat-card" style={{ borderLeft: '4px solid var(--primary)' }}>
@@ -201,7 +307,9 @@ function DashboardView({
             <div className="stat-icon-wrapper" style={{ background: '#EEF2FF', color: 'var(--primary)' }}>
               <Target size={20} strokeWidth={2.2} />
             </div>
-            <span className="stat-badge positive">Focus</span>
+            <span className="stat-badge positive">
+              {deadlineSummary.dueToday > 0 ? `${deadlineSummary.dueToday} Today` : 'Focus'}
+            </span>
           </div>
           <div>
             <div className="stat-label">Pending for You</div>
@@ -222,16 +330,45 @@ function DashboardView({
           </div>
         </div>
 
-        <div className="stat-card" style={{ borderLeft: '4px solid #F59E0B' }}>
+        <div
+          className="stat-card"
+          style={{
+            borderLeft: `4px solid ${deadlineSummary.overdue > 0 ? 'var(--danger)' : '#F59E0B'}`,
+            cursor: deadlineSummary.overdue > 0 ? 'pointer' : 'default'
+          }}
+          onClick={() => {
+            if (deadlineSummary.overdue > 0 && onNavigateToTasks) {
+              onNavigateToTasks(null, 'OVERDUE');
+            }
+          }}
+        >
           <div className="stat-card-top">
-            <div className="stat-icon-wrapper" style={{ background: '#FEF3C7', color: '#D97706' }}>
-              <Clock size={20} strokeWidth={2.2} />
+            <div
+              className="stat-icon-wrapper"
+              style={{
+                background: deadlineSummary.overdue > 0 ? 'var(--danger-light)' : '#FEF3C7',
+                color: deadlineSummary.overdue > 0 ? 'var(--danger)' : '#D97706'
+              }}
+            >
+              {deadlineSummary.overdue > 0 ? (
+                <AlertTriangle size={20} strokeWidth={2.2} />
+              ) : (
+                <Clock size={20} strokeWidth={2.2} />
+              )}
             </div>
-            <span className="stat-badge" style={{ background: '#FEF3C7', color: '#D97706' }}>Urgent</span>
+            <span
+              className="stat-badge"
+              style={{
+                background: deadlineSummary.overdue > 0 ? 'var(--danger-light)' : '#FEF3C7',
+                color: deadlineSummary.overdue > 0 ? 'var(--danger)' : '#D97706'
+              }}
+            >
+              {deadlineSummary.overdue > 0 ? `${deadlineSummary.overdue} Overdue` : 'Urgent'}
+            </span>
           </div>
           <div>
             <div className="stat-label">High Priority</div>
-            <div className="stat-value">{urgentTasks.length}</div>
+            <div className="stat-value">{deadlineSummary.highPriorityPending}</div>
           </div>
         </div>
 
@@ -259,39 +396,65 @@ function DashboardView({
                   <span>Recent Left Work</span>
                 </h3>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  Tasks requiring completion or progress updates
+                  Tasks requiring completion or deadline attention
                 </p>
               </div>
 
-              <div className="dashboard-task-filter-tabs">
-                <button
-                  className={`dashboard-filter-tab-btn ${taskViewFilter === 'my-tasks' ? 'active' : ''}`}
-                  onClick={() => setTaskViewFilter('my-tasks')}
-                >
-                  Assigned to You ({myPendingTasks.length})
-                </button>
-                <button
-                  className={`dashboard-filter-tab-btn ${taskViewFilter === 'all-tasks' ? 'active' : ''}`}
-                  onClick={() => setTaskViewFilter('all-tasks')}
-                >
-                  All Team ({allPendingTasks.length})
-                </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <div className="dashboard-task-filter-tabs">
+                  {[
+                    { id: 'ALL', label: 'All' },
+                    { id: 'TODAY', label: 'Today' },
+                    { id: 'THIS_WEEK', label: 'Week' },
+                    { id: 'OVERDUE', label: 'Overdue' }
+                  ].map((chip) => (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      className={`dashboard-filter-tab-btn ${deadlineScope === chip.id ? 'active' : ''}`}
+                      onClick={() => setDeadlineScope(chip.id)}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="dashboard-task-filter-tabs">
+                  <button
+                    type="button"
+                    className={`dashboard-filter-tab-btn ${taskViewFilter === 'my-tasks' ? 'active' : ''}`}
+                    onClick={() => setTaskViewFilter('my-tasks')}
+                  >
+                    You ({myPendingTasks.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`dashboard-filter-tab-btn ${taskViewFilter === 'all-tasks' ? 'active' : ''}`}
+                    onClick={() => setTaskViewFilter('all-tasks')}
+                  >
+                    Team ({allPendingTasks.length})
+                  </button>
+                </div>
               </div>
             </div>
 
             {currentTaskList.length > 0 ? (
               <div className="recent-tasks-container">
                 {currentTaskList.map((task) => {
-                  const isHigh = task.priority === 'HIGH';
-                  const completedSubtasks = task.subtasks?.filter(st => st.done).length || 0;
+                  const overdue = isTaskOverdue(task);
+                  const priorityMeta = getPriorityMeta(task.priority);
+                  const completedSubtasks =
+                    task.subtasks?.filter((st) => st.done ?? st.completed).length || 0;
                   const totalSubtasks = task.subtasks?.length || 0;
+                  const relDeadline = getRelativeDeadlineLabel(task.dueDate, task.status);
 
                   return (
                     <div
                       key={task.id}
-                      className="recent-task-row"
+                      className={`recent-task-row ${overdue ? 'is-overdue' : ''}`}
                     >
                       <button
+                        type="button"
                         className="recent-task-check"
                         title="Mark as complete"
                         onClick={(e) => {
@@ -310,9 +473,14 @@ function DashboardView({
                       >
                         <div className="recent-task-title-row">
                           <h4 className="recent-task-title">{task.title}</h4>
-                          <span className={`priority-tag priority-${task.priority.toLowerCase()}`}>
-                            {task.priority}
+                          <span
+                            className={`priority-tag ${priorityMeta.className}`}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          >
+                            <span className={`priority-dot ${priorityMeta.dotClass}`} />
+                            <span>{priorityMeta.badgeLabel}</span>
                           </span>
+                          {overdue && <span className="overdue-inline-badge">Overdue</span>}
                         </div>
 
                         <div className="recent-task-meta-row">
@@ -328,9 +496,14 @@ function DashboardView({
                             </span>
                           )}
 
-                          <span className={`recent-task-due ${isHigh ? 'urgent' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <span
+                            className={`recent-task-due ${
+                              overdue || priorityMeta.key === 'HIGH' ? 'urgent' : ''
+                            }`}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          >
                             <Calendar size={12} />
-                            <span>Due {new Date(task.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                            <span>{relDeadline}</span>
                           </span>
 
                           {taskViewFilter === 'all-tasks' && task.assigneeName && (
@@ -344,6 +517,7 @@ function DashboardView({
                       <div className="recent-task-actions">
                         <select
                           className="recent-task-status-select"
+                          aria-label={`Change status for ${task.title}`}
                           value={task.status}
                           onChange={(e) => onUpdateTaskStatus(task.id, e.target.value)}
                           onClick={(e) => e.stopPropagation()}
@@ -363,24 +537,41 @@ function DashboardView({
                 <div style={{ display: 'inline-flex', padding: '14px', borderRadius: '50%', background: 'var(--primary-light)', color: 'var(--primary)', marginBottom: '12px' }}>
                   <CheckCircle2 size={32} />
                 </div>
-                <h4 style={{ fontWeight: 700, color: 'var(--text-main)' }}>You're completely caught up!</h4>
+                <h4 style={{ fontWeight: 700, color: 'var(--text-main)' }}>
+                  {deadlineScope !== 'ALL' ? 'No tasks in this deadline window' : "You're completely caught up!"}
+                </h4>
                 <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '14px' }}>
-                  No pending work remaining in this queue.
+                  {deadlineScope !== 'ALL'
+                    ? 'Switch back to All or create a new task.'
+                    : 'No pending work remaining in this queue.'}
                 </p>
-                <button
-                  className="btn-secondary"
-                  style={{ fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                  onClick={() => onOpenCreateTask('TO DO')}
-                >
-                  <Plus size={14} />
-                  <span>Add a New Task</span>
-                </button>
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                  {deadlineScope !== 'ALL' && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={() => setDeadlineScope('ALL')}
+                    >
+                      Show All Pending
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    style={{ fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    onClick={() => onOpenCreateTask('TO DO')}
+                  >
+                    <Plus size={14} />
+                    <span>Add a New Task</span>
+                  </button>
+                </div>
               </div>
             )}
 
             {currentCompletedList.length > 0 && (
               <div className="recent-completed-section">
                 <button
+                  type="button"
                   className="recent-completed-toggle-btn"
                   onClick={() => setShowCompleted(!showCompleted)}
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
@@ -404,6 +595,7 @@ function DashboardView({
                         onClick={() => onTaskClick && onTaskClick(task)}
                       >
                         <button
+                          type="button"
                           className="recent-completed-check checked"
                           title="Reopen task"
                           onClick={(e) => {
@@ -434,12 +626,72 @@ function DashboardView({
           <div className="card">
             <div className="card-header-row">
               <div>
+                <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Clock size={16} style={{ color: 'var(--primary)' }} />
+                  <span>Upcoming Deadlines</span>
+                </h3>
+                <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  Nearest due & overdue deliverables
+                </p>
+              </div>
+              <button
+                type="button"
+                className="card-action-link"
+                onClick={() => onNavigateToTasks && onNavigateToTasks(null, 'UPCOMING')}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              >
+                <span>See All</span>
+                <ArrowRight size={13} />
+              </button>
+            </div>
+
+            {upcomingDeadlinesList.length === 0 ? (
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', padding: '8px 0' }}>
+                No upcoming task deadlines.
+              </p>
+            ) : (
+              <div className="upcoming-deadlines-compact-list">
+                {upcomingDeadlinesList.map((task) => {
+                  const overdue = isTaskOverdue(task);
+                  const priorityMeta = getPriorityMeta(task.priority);
+                  const relLabel = getRelativeDeadlineLabel(task.dueDate, task.status);
+                  return (
+                    <div
+                      key={task.id}
+                      className={`upcoming-deadline-row ${overdue ? 'is-overdue' : ''}`}
+                      onClick={() => onTaskClick && onTaskClick(task)}
+                    >
+                      <div className="upcoming-deadline-left">
+                        <span className={`priority-dot ${priorityMeta.dotClass}`} title={`${priorityMeta.label} priority`} />
+                        <div className="upcoming-deadline-info">
+                          <div className="upcoming-deadline-title">{task.title}</div>
+                          <div className="upcoming-deadline-sub">{task.projectName}</div>
+                        </div>
+                      </div>
+                      <span
+                        className={`deadline-relative-tag ${
+                          overdue || relLabel === 'Due Today' ? 'urgent' : ''
+                        }`}
+                      >
+                        {relLabel}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-header-row">
+              <div>
                 <h3 className="card-title">Active Projects</h3>
                 <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
                   Ongoing initiatives & progress
                 </p>
               </div>
               <button
+                type="button"
                 className="card-action-link"
                 onClick={onNavigateToProjects}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
@@ -450,7 +702,7 @@ function DashboardView({
             </div>
 
             <div className="compact-projects-list">
-              {projects.slice(0, 4).map((project) => (
+              {projects.slice(0, 3).map((project) => (
                 <div
                   key={project.id}
                   className="compact-project-card"
@@ -474,14 +726,19 @@ function DashboardView({
                         style={{
                           width: `${project.progress}%`,
                           background:
-                            project.progress > 80 ? 'var(--success)' :
-                              project.progress < 40 ? 'var(--warning)' : 'var(--primary)'
+                            project.progress > 80
+                              ? 'var(--success)'
+                              : project.progress < 40
+                              ? 'var(--warning)'
+                              : 'var(--primary)'
                         }}
                       />
                     </div>
                     <div className="compact-project-progress-meta">
                       <span>{project.progress}% complete</span>
-                      <span>Due {new Date(project.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                      <span>
+                        Due {new Date(project.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -506,6 +763,7 @@ function DashboardView({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <button
+                type="button"
                 className="btn-secondary"
                 style={{ width: '100%', justifyContent: 'flex-start', padding: '10px 14px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '8px' }}
                 onClick={() => onNavigateToTasks && onNavigateToTasks()}
@@ -514,6 +772,7 @@ function DashboardView({
                 <span>Open Task Manager</span>
               </button>
               <button
+                type="button"
                 className="btn-secondary"
                 style={{ width: '100%', justifyContent: 'flex-start', padding: '10px 14px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '8px' }}
                 onClick={() => onNavigateToKanban && onNavigateToKanban()}
@@ -522,6 +781,7 @@ function DashboardView({
                 <span>Open Kanban Board</span>
               </button>
               <button
+                type="button"
                 className="btn-secondary"
                 style={{ width: '100%', justifyContent: 'flex-start', padding: '10px 14px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '8px' }}
                 onClick={onExportReport}
@@ -531,6 +791,7 @@ function DashboardView({
               </button>
 
               <button
+                type="button"
                 id="view-deadline-schedule-btn"
                 className={`btn-secondary ${isDeadlineScheduleOpen ? 'active' : ''}`}
                 style={{

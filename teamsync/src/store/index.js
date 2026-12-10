@@ -20,6 +20,10 @@ store.subscribe(() => {
     localStorage.setItem('teamsync_global_tasks', JSON.stringify(state.tasks.items));
     localStorage.setItem('teamsync_global_projects', JSON.stringify(state.projects.items));
     localStorage.setItem('teamsync_global_team', JSON.stringify(state.team.items));
+    localStorage.setItem(
+      'teamsync_dismissed_reminders',
+      JSON.stringify(state.notifications.dismissedReminderKeys)
+    );
   } catch (e) {
     console.error('Failed to persist Redux state to localStorage', e);
   }

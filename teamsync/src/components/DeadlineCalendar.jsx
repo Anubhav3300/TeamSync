@@ -1,46 +1,26 @@
-import React, { useState, useMemo } from 'react';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, AlertCircle, CheckCircle2, Folder, Maximize2, Plus, CheckSquare } from 'lucide-react';
+import { useState, useMemo, useCallback } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Folder,
+  Maximize2,
+  Plus,
+  CheckSquare
+} from 'lucide-react';
+import {
+  formatDateKey,
+  parseDateKey,
+  getRelativeDeadlineLabel,
+  isTaskOverdue
+} from '../utils/dateUtils';
+import { getPriorityMeta } from '../utils/taskUtils';
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
-
-export const formatDateKey = (d) => {
-  if (!d) return '';
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
-export const parseDateKey = (str) => {
-  if (!str) return null;
-  const parts = str.split('-');
-  if (parts.length < 3) return new Date(str);
-  return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-};
-
-export const getRelativeDeadlineLabel = (dueDateStr) => {
-  if (!dueDateStr) return '';
-  const now = new Date();
-  const todayKey = formatDateKey(now);
-  if (dueDateStr === todayKey) return 'Due Today';
-
-  const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const targetDate = parseDateKey(dueDateStr);
-  if (!targetDate) return dueDateStr;
-
-  const diffTime = targetDate - todayDate;
-  const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 1) return 'Due Tomorrow';
-  if (diffDays === -1) return 'Overdue (Yesterday)';
-  if (diffDays < -1) return `Overdue (${Math.abs(diffDays)}d ago)`;
-  if (diffDays <= 7) return `Due in ${diffDays} days`;
-  return targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-};
 
 function DeadlineCalendar({
   tasks = [],
@@ -111,22 +91,19 @@ function DeadlineCalendar({
     for (let i = firstDayIndex - 1; i >= 0; i--) {
       const d = daysInPrevMonth - i;
       const dateObj = new Date(year, month - 1, d);
-      const key = formatDateKey(dateObj);
       days.push({
         dayNumber: d,
-        dateKey: key,
+        dateKey: formatDateKey(dateObj),
         dateObj,
-        isCurrentMonth: false,
-        isPrevMonth: true
+        isCurrentMonth: false
       });
     }
 
     for (let d = 1; d <= daysInCurrentMonth; d++) {
       const dateObj = new Date(year, month, d);
-      const key = formatDateKey(dateObj);
       days.push({
         dayNumber: d,
-        dateKey: key,
+        dateKey: formatDateKey(dateObj),
         dateObj,
         isCurrentMonth: true
       });
@@ -135,32 +112,30 @@ function DeadlineCalendar({
     const remainingDays = (7 - (days.length % 7)) % 7;
     for (let d = 1; d <= remainingDays; d++) {
       const dateObj = new Date(year, month + 1, d);
-      const key = formatDateKey(dateObj);
       days.push({
         dayNumber: d,
-        dateKey: key,
+        dateKey: formatDateKey(dateObj),
         dateObj,
-        isCurrentMonth: false,
-        isNextMonth: true
+        isCurrentMonth: false
       });
     }
 
     return days;
   }, [year, month]);
 
-  const handlePrevMonth = () => {
-    setCurrentDate(new Date(year, month - 1, 1));
-  };
+  const handlePrevMonth = useCallback(() => {
+    setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  }, []);
 
-  const handleNextMonth = () => {
-    setCurrentDate(new Date(year, month + 1, 1));
-  };
+  const handleNextMonth = useCallback(() => {
+    setCurrentDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  }, []);
 
-  const handleTodayClick = () => {
+  const handleTodayClick = useCallback(() => {
     const now = new Date();
     setCurrentDate(now);
     setSelectedDateKey(formatDateKey(now));
-  };
+  }, []);
 
   const selectedDateItems = useMemo(() => {
     if (!selectedDateKey || !deadlinesByDate[selectedDateKey]) {
@@ -173,30 +148,32 @@ function DeadlineCalendar({
     const all = [];
 
     scopedTasks.forEach((t) => {
-      if (t.dueDate) {
+      if (t.dueDate && t.status !== 'DONE') {
         all.push({
           type: 'task',
           id: t.id,
           title: t.title,
           dueDate: t.dueDate,
-          priority: t.priority,
+          priority: getPriorityMeta(t.priority).key,
           status: t.status,
           projectName: t.projectName,
+          overdue: isTaskOverdue(t),
           raw: t
         });
       }
     });
 
     scopedProjects.forEach((p) => {
-      if (p.dueDate) {
+      if (p.dueDate && p.status !== 'Completed') {
         all.push({
           type: 'project',
           id: p.id,
           title: p.name,
           dueDate: p.dueDate,
-          priority: p.priority,
+          priority: getPriorityMeta(p.priority).key,
           status: p.status,
           projectName: p.category,
+          overdue: false,
           raw: p
         });
       }
@@ -317,12 +294,13 @@ function DeadlineCalendar({
           const hasTasks = items && items.tasks.length > 0;
           const hasProjects = items && items.projects.length > 0;
           const hasAny = hasTasks || hasProjects;
+          const hasOverdueTask = items?.tasks.some((t) => isTaskOverdue(t));
 
           const totalCount = (items?.tasks?.length || 0) + (items?.projects?.length || 0);
 
-          const hasHigh = items?.tasks.some((t) => t.priority === 'HIGH');
-          const hasMed = items?.tasks.some((t) => t.priority === 'MED');
-          const hasLow = items?.tasks.some((t) => t.priority === 'LOW');
+          const hasHigh = items?.tasks.some((t) => getPriorityMeta(t.priority).key === 'HIGH');
+          const hasMed = items?.tasks.some((t) => getPriorityMeta(t.priority).key === 'MED');
+          const hasLow = items?.tasks.some((t) => getPriorityMeta(t.priority).key === 'LOW');
 
           return (
             <button
@@ -332,17 +310,11 @@ function DeadlineCalendar({
                 !day.isCurrentMonth ? 'other-month' : ''
               } ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''} ${
                 hasAny ? 'has-deadlines' : ''
-              }`}
-              onClick={() => {
-                if (isSelected) {
-                  setSelectedDateKey(null);
-                } else {
-                  setSelectedDateKey(day.dateKey);
-                }
-              }}
+              } ${hasOverdueTask ? 'has-overdue' : ''}`}
+              onClick={() => setSelectedDateKey(isSelected ? null : day.dateKey)}
               title={
                 hasAny
-                  ? `${totalCount} deadline(s) on ${day.dateKey}`
+                  ? `${totalCount} deadline(s) on ${day.dateKey}${hasOverdueTask ? ' (Overdue)' : ''}`
                   : `${day.dateKey}`
               }
             >
@@ -350,13 +322,11 @@ function DeadlineCalendar({
 
               {hasAny && (
                 <div className="deadline-day-indicators">
-                  {hasHigh && <span className="cal-dot dot-high" />}
+                  {(hasHigh || hasOverdueTask) && <span className="cal-dot dot-high" />}
                   {hasProjects && <span className="cal-dot dot-project" />}
-                  {hasMed && !hasHigh && <span className="cal-dot dot-med" />}
-                  {hasLow && !hasHigh && !hasMed && <span className="cal-dot dot-low" />}
-                  {totalCount > 2 && (
-                    <span className="cal-count-mini">{totalCount}</span>
-                  )}
+                  {hasMed && !hasHigh && !hasOverdueTask && <span className="cal-dot dot-med" />}
+                  {hasLow && !hasHigh && !hasMed && !hasOverdueTask && <span className="cal-dot dot-low" />}
+                  {totalCount > 2 && <span className="cal-count-mini">{totalCount}</span>}
                 </div>
               )}
             </button>
@@ -366,7 +336,7 @@ function DeadlineCalendar({
 
       <div className="deadline-cal-legend">
         <span className="cal-legend-item">
-          <span className="cal-dot dot-high" /> High
+          <span className="cal-dot dot-high" /> High / Overdue
         </span>
         <span className="cal-legend-item">
           <span className="cal-dot dot-med" /> Med
@@ -389,16 +359,14 @@ function DeadlineCalendar({
                     month: 'short',
                     day: 'numeric'
                   })}`
-                : 'Upcoming Deadlines'}
+                : 'Upcoming & Overdue'}
             </span>
           </div>
           {selectedDateKey && (
             <button
               type="button"
               className="deadline-agenda-add-btn"
-              onClick={() =>
-                onOpenCreateTask && onOpenCreateTask('TO DO', selectedDateKey)
-              }
+              onClick={() => onOpenCreateTask && onOpenCreateTask('TO DO', selectedDateKey)}
               title="Add task for this date"
             >
               <Plus size={12} />
@@ -409,10 +377,9 @@ function DeadlineCalendar({
 
         <div className="deadline-agenda-list">
           {selectedDateKey ? (
-            selectedDateItems.tasks.length === 0 &&
-            selectedDateItems.projects.length === 0 ? (
+            selectedDateItems.tasks.length === 0 && selectedDateItems.projects.length === 0 ? (
               <div className="deadline-agenda-empty">
-                <span>No deadlines on this day 🎉</span>
+                <span>No deadlines on this day</span>
                 {onOpenCreateTask && (
                   <button
                     type="button"
@@ -446,56 +413,57 @@ function DeadlineCalendar({
                   </div>
                 ))}
 
-                {selectedDateItems.tasks.map((task) => (
-                  <div
-                    key={`t-${task.id}`}
-                    className="deadline-agenda-item task-item"
-                    onClick={() => onTaskClick && onTaskClick(task)}
-                  >
-                    <div className="deadline-agenda-item-left">
-                      <CheckSquare
-                        size={14}
-                        style={{
-                          color:
-                            task.status === 'DONE'
-                              ? 'var(--success)'
-                              : task.priority === 'HIGH'
-                              ? 'var(--danger)'
-                              : 'var(--primary)'
-                        }}
-                      />
-                      <div className="deadline-agenda-text">
-                        <div
-                          className={`deadline-agenda-name ${
-                            task.status === 'DONE' ? 'strikethrough' : ''
-                          }`}
-                        >
-                          {task.title}
+                {selectedDateItems.tasks.map((task) => {
+                  const priorityMeta = getPriorityMeta(task.priority);
+                  const overdue = isTaskOverdue(task);
+                  return (
+                    <div
+                      key={`t-${task.id}`}
+                      className={`deadline-agenda-item task-item ${overdue ? 'is-overdue' : ''}`}
+                      onClick={() => onTaskClick && onTaskClick(task)}
+                    >
+                      <div className="deadline-agenda-item-left">
+                        <CheckSquare
+                          size={14}
+                          style={{
+                            color:
+                              task.status === 'DONE'
+                                ? 'var(--success)'
+                                : overdue || priorityMeta.key === 'HIGH'
+                                ? 'var(--danger)'
+                                : 'var(--primary)'
+                          }}
+                        />
+                        <div className="deadline-agenda-text">
+                          <div className={`deadline-agenda-name ${task.status === 'DONE' ? 'strikethrough' : ''}`}>
+                            {task.title}
+                          </div>
+                          <div className="deadline-agenda-sub">{task.projectName}</div>
                         </div>
-                        <div className="deadline-agenda-sub">{task.projectName}</div>
+                      </div>
+                      <div className="deadline-agenda-item-right" style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                        {overdue && <span className="overdue-inline-badge">Overdue</span>}
+                        <span className={`deadline-agenda-pill pill-${priorityMeta.key.toLowerCase()}`}>
+                          {priorityMeta.badgeLabel}
+                        </span>
                       </div>
                     </div>
-                    <div className="deadline-agenda-item-right">
-                      <span
-                        className={`deadline-agenda-pill pill-${task.priority.toLowerCase()}`}
-                      >
-                        {task.priority}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </>
             )
+          ) : upcomingDeadlines.length === 0 ? (
+            <div className="deadline-agenda-empty">
+              <span>No upcoming deadlines scheduled</span>
+            </div>
           ) : (
-            upcomingDeadlines.length === 0 ? (
-              <div className="deadline-agenda-empty">
-                <span>No upcoming deadlines scheduled</span>
-              </div>
-            ) : (
-              upcomingDeadlines.map((item) => (
+            upcomingDeadlines.map((item) => {
+              const relLabel = getRelativeDeadlineLabel(item.dueDate, item.status);
+              const isUrgent = item.overdue || relLabel === 'Due Today';
+              return (
                 <div
                   key={`${item.type}-${item.id}`}
-                  className={`deadline-agenda-item ${item.type}-item`}
+                  className={`deadline-agenda-item ${item.type}-item ${item.overdue ? 'is-overdue' : ''}`}
                   onClick={() => {
                     if (item.type === 'task') {
                       onTaskClick && onTaskClick(item.raw);
@@ -512,7 +480,7 @@ function DeadlineCalendar({
                           color:
                             item.status === 'DONE'
                               ? 'var(--success)'
-                              : item.priority === 'HIGH'
+                              : item.overdue || item.priority === 'HIGH'
                               ? 'var(--danger)'
                               : 'var(--primary)'
                         }}
@@ -521,30 +489,20 @@ function DeadlineCalendar({
                       <Folder size={14} className="deadline-item-proj-icon" />
                     )}
                     <div className="deadline-agenda-text">
-                      <div
-                        className={`deadline-agenda-name ${
-                          item.status === 'DONE' ? 'strikethrough' : ''
-                        }`}
-                      >
+                      <div className={`deadline-agenda-name ${item.status === 'DONE' ? 'strikethrough' : ''}`}>
                         {item.title}
                       </div>
                       <div className="deadline-agenda-sub">{item.projectName}</div>
                     </div>
                   </div>
                   <div className="deadline-agenda-item-right">
-                    <span
-                      className={`deadline-relative-tag ${
-                        getRelativeDeadlineLabel(item.dueDate).includes('Overdue')
-                          ? 'urgent'
-                          : ''
-                      }`}
-                    >
-                      {getRelativeDeadlineLabel(item.dueDate)}
+                    <span className={`deadline-relative-tag ${isUrgent ? 'urgent' : ''}`}>
+                      {relLabel}
                     </span>
                   </div>
                 </div>
-              ))
-            )
+              );
+            })
           )}
         </div>
       </div>

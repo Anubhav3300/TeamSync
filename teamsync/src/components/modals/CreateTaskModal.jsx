@@ -1,25 +1,36 @@
-import React, { useState } from 'react';
-import { X, Plus, ListTodo } from 'lucide-react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { X, Plus, ListTodo, AlertCircle } from 'lucide-react';
+import { getTodayKey } from '../../utils/dateUtils';
+import { validateTaskForm } from '../../utils/taskUtils';
 
-function CreateTaskModal({ isOpen, onClose, onAddTask, projects, defaultStatus = 'TO DO', defaultDueDate = '' }) {
+function CreateTaskModalContent({
+  onClose,
+  onAddTask,
+  projects = [],
+  defaultStatus = 'TO DO',
+  defaultDueDate = ''
+}) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [projectId, setProjectId] = useState(projects[0]?.id || 'proj-1');
-  const [status, setStatus] = useState(defaultStatus);
+  const [status, setStatus] = useState(defaultStatus || 'TO DO');
   const [priority, setPriority] = useState('HIGH');
   const [assigneeName, setAssigneeName] = useState('');
-  const [dueDate, setDueDate] = useState(() => defaultDueDate || '2026-10-26');
+  const [dueDate, setDueDate] = useState(() => defaultDueDate || getTodayKey());
+  const [errors, setErrors] = useState({});
 
-  React.useEffect(() => {
-    if (isOpen) {
-      if (defaultStatus) setStatus(defaultStatus);
-      if (defaultDueDate) setDueDate(defaultDueDate);
-    }
-  }, [isOpen, defaultStatus, defaultDueDate]);
+  const titleInputRef = useRef(null);
 
-  const selectedProject = projects.find(p => p.id === projectId) || projects[0];
+  useEffect(() => {
+    titleInputRef.current?.focus();
+  }, []);
 
-  const projectAssignees = React.useMemo(() => {
+  const selectedProject = useMemo(
+    () => projects.find((p) => p.id === projectId) || projects[0],
+    [projects, projectId]
+  );
+
+  const projectAssignees = useMemo(() => {
     const map = new Map();
     const addMember = (raw) => {
       if (!raw) return;
@@ -51,74 +62,87 @@ function CreateTaskModal({ isOpen, onClose, onAddTask, projects, defaultStatus =
     return Array.from(map.values());
   }, [selectedProject]);
 
-  if (!isOpen) return null;
+  const handleSubmit = useCallback(
+    (e) => {
+      e.preventDefault();
+      const validation = validateTaskForm({ title, dueDate });
+      if (!validation.isValid) {
+        setErrors(validation.errors);
+        if (validation.errors.title) {
+          titleInputRef.current?.focus();
+        }
+        return;
+      }
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!title.trim()) return;
+      const chosenAssignee =
+        projectAssignees.find((m) => m.name === assigneeName || m.id === assigneeName) ||
+        projectAssignees[0] || { id: 'usr-1', name: 'Unassigned' };
 
-    const chosenAssignee =
-      projectAssignees.find(m => m.name === assigneeName || m.id === assigneeName) ||
-      projectAssignees[0] ||
-      { id: 'usr-1', name: 'Unassigned' };
+      const newTask = {
+        id: 'tsk-' + Date.now(),
+        title: title.trim(),
+        description: description.trim() || 'No additional details.',
+        projectId: selectedProject?.id,
+        projectName: selectedProject?.name || 'General Initiative',
+        status: status || 'TO DO',
+        priority,
+        assigneeId: chosenAssignee.id,
+        assigneeName: chosenAssignee.name,
+        assigneeAvatar: null,
+        dueDate,
+        commentsCount: 0,
+        attachmentsCount: 0,
+        subtasks: [],
+        comments: []
+      };
 
-    const newTask = {
-      id: 'tsk-' + Date.now(),
-      title: title.trim(),
-      description: description.trim() || 'No additional details.',
-      projectId: selectedProject?.id,
-      projectName: selectedProject?.name || 'General Initiative',
-      status: status || 'TO DO',
-      priority,
-      assigneeId: chosenAssignee.id,
-      assigneeName: chosenAssignee.name,
-      assigneeAvatar: null,
-      dueDate,
-      commentsCount: 0,
-      attachmentsCount: 0,
-      subtasks: [],
-      comments: []
-    };
-
-    onAddTask(newTask);
-    setTitle('');
-    setDescription('');
-    setAssigneeName('');
-    onClose();
-  };
+      onAddTask(newTask);
+      onClose();
+    },
+    [title, dueDate, description, selectedProject, status, priority, assigneeName, projectAssignees, onAddTask, onClose]
+  );
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Create New Task">
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <ListTodo size={20} style={{ color: 'var(--primary)' }} />
             <h3 className="modal-title">Create New Task</h3>
           </div>
-          <button className="modal-close-btn" onClick={onClose} title="Close">
+          <button type="button" className="modal-close-btn" onClick={onClose} title="Close" aria-label="Close">
             <X size={18} />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div className="modal-body">
             <div className="form-group">
-              <label className="form-label">Task Title *</label>
+              <label className="form-label" htmlFor="create-task-title">Task Title *</label>
               <input
+                id="create-task-title"
+                ref={titleInputRef}
                 type="text"
-                className="form-input"
+                className={`form-input ${errors.title ? 'input-error' : ''}`}
                 placeholder="e.g. Implement OAuth2 Refresh Token Rotation"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-                autoFocus
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+                }}
               />
+              {errors.title && (
+                <span className="field-error-text">
+                  <AlertCircle size={12} /> {errors.title}
+                </span>
+              )}
             </div>
 
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Project *</label>
+                <label className="form-label" htmlFor="create-task-project">Project *</label>
                 <select
+                  id="create-task-project"
                   className="form-select"
                   value={projectId}
                   onChange={(e) => {
@@ -133,8 +157,9 @@ function CreateTaskModal({ isOpen, onClose, onAddTask, projects, defaultStatus =
               </div>
 
               <div className="form-group">
-                <label className="form-label">Assignee</label>
+                <label className="form-label" htmlFor="create-task-assignee">Assignee</label>
                 <select
+                  id="create-task-assignee"
                   className="form-select"
                   value={assigneeName}
                   onChange={(e) => setAssigneeName(e.target.value)}
@@ -149,8 +174,9 @@ function CreateTaskModal({ isOpen, onClose, onAddTask, projects, defaultStatus =
 
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Status Stage</label>
+                <label className="form-label" htmlFor="create-task-status">Status Stage</label>
                 <select
+                  id="create-task-status"
                   className="form-select"
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
@@ -163,8 +189,9 @@ function CreateTaskModal({ isOpen, onClose, onAddTask, projects, defaultStatus =
               </div>
 
               <div className="form-group">
-                <label className="form-label">Priority</label>
+                <label className="form-label" htmlFor="create-task-priority">Priority</label>
                 <select
+                  id="create-task-priority"
                   className="form-select"
                   value={priority}
                   onChange={(e) => setPriority(e.target.value)}
@@ -176,19 +203,29 @@ function CreateTaskModal({ isOpen, onClose, onAddTask, projects, defaultStatus =
               </div>
 
               <div className="form-group">
-                <label className="form-label">Due Date</label>
+                <label className="form-label" htmlFor="create-task-duedate">Due Date *</label>
                 <input
+                  id="create-task-duedate"
                   type="date"
-                  className="form-input"
+                  className={`form-input ${errors.dueDate ? 'input-error' : ''}`}
                   value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
+                  onChange={(e) => {
+                    setDueDate(e.target.value);
+                    if (errors.dueDate) setErrors((prev) => ({ ...prev, dueDate: undefined }));
+                  }}
                 />
+                {errors.dueDate && (
+                  <span className="field-error-text">
+                    <AlertCircle size={12} /> {errors.dueDate}
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="form-group">
-              <label className="form-label">Description & Acceptance Criteria</label>
+              <label className="form-label" htmlFor="create-task-desc">Description & Acceptance Criteria</label>
               <textarea
+                id="create-task-desc"
                 className="form-textarea"
                 rows="3"
                 placeholder="Detail technical requirements, expected deliverables..."
@@ -210,6 +247,16 @@ function CreateTaskModal({ isOpen, onClose, onAddTask, projects, defaultStatus =
         </form>
       </div>
     </div>
+  );
+}
+
+function CreateTaskModal(props) {
+  if (!props.isOpen) return null;
+  return (
+    <CreateTaskModalContent
+      key={`${props.defaultStatus || 'TO DO'}-${props.defaultDueDate || 'default'}`}
+      {...props}
+    />
   );
 }
 

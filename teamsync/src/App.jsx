@@ -1,18 +1,17 @@
-import React from 'react';
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import store from './store';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 
-import LandingPage from './components/LandingPage';
-import AuthView from './components/AuthView';
-import DashboardLayout from './DashboardLayout';
+const LandingPage = lazy(() => import('./components/LandingPage'));
+const AuthView = lazy(() => import('./components/AuthView'));
+const DashboardLayout = lazy(() => import('./DashboardLayout'));
 
-// Protected Route Component
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
-  
+
   if (!isAuthenticated) {
     return <Navigate to="/auth" replace />;
   }
@@ -20,7 +19,6 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
-// Public Route: Redirect to dashboard if already logged in
 function PublicAuthRoute({ children }) {
   const { isAuthenticated } = useAuth();
 
@@ -33,89 +31,57 @@ function PublicAuthRoute({ children }) {
 
 function AppRoutes() {
   return (
-    <Routes>
-      {/* Landing Page */}
-      <Route path="/" element={<LandingPage />} />
+    <Suspense
+      fallback={
+        <div
+          style={{
+            minHeight: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--text-muted)'
+          }}
+        >
+          Loading TeamSync...
+        </div>
+      }
+    >
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route
+          path="/auth"
+          element={
+            <PublicAuthRoute>
+              <AuthView />
+            </PublicAuthRoute>
+          }
+        />
 
-      {/* Authentication Route */}
-      <Route
-        path="/auth"
-        element={
-          <PublicAuthRoute>
-            <AuthView />
-          </PublicAuthRoute>
-        }
-      />
+        {[
+          '/dashboard',
+          '/projects',
+          '/projects/:projectId',
+          '/kanban',
+          '/tasks',
+          '/team',
+          '/notifications',
+          '/reports',
+          '/settings'
+        ].map((path) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <ProtectedRoute>
+                <DashboardLayout />
+              </ProtectedRoute>
+            }
+          />
+        ))}
 
-      {/* Enterprise Workspace Layout Routes */}
-      <Route
-        path="/dashboard"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/projects"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/kanban"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/tasks"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/team"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/notifications"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/reports"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/settings"
-        element={
-          <ProtectedRoute>
-            <DashboardLayout />
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Wildcard Catch-all Route */}
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-    </Routes>
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </Suspense>
   );
 }
 

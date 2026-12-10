@@ -1,16 +1,30 @@
-import React, { useState, useMemo } from 'react';
-import { X, Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Folder, Search, CheckSquare, Plus, ArrowRight } from 'lucide-react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import {
+  X,
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Folder,
+  Search,
+  CheckSquare,
+  Plus,
+  ArrowRight
+} from 'lucide-react';
 import {
   formatDateKey,
   parseDateKey,
-  getRelativeDeadlineLabel
-} from '../DeadlineCalendar';
+  getRelativeDeadlineLabel,
+  isTaskDueToday,
+  isTaskDueThisWeek,
+  isTaskOverdue
+} from '../../utils/dateUtils';
+import { getPriorityMeta } from '../../utils/taskUtils';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December'
 ];
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function DeadlineScheduleModal({
@@ -18,7 +32,6 @@ function DeadlineScheduleModal({
   onClose,
   tasks = [],
   projects = [],
-  currentUser = null,
   onTaskClick,
   onNavigateToTasks,
   onOpenCreateTask,
@@ -29,6 +42,20 @@ function DeadlineScheduleModal({
   const [searchQuery, setSearchQuery] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('PENDING');
+  const [deadlineFilter, setDeadlineFilter] = useState('ALL');
+
+  const searchInputRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      searchInputRef.current?.focus();
+    }
+  }, [isOpen]);
+
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery('');
+    searchInputRef.current?.focus();
+  }, []);
 
   const todayKey = useMemo(() => formatDateKey(new Date()), []);
   const year = currentDate.getFullYear();
@@ -42,7 +69,7 @@ function DeadlineScheduleModal({
       if (typeof d === 'string') return d.slice(0, 10);
       try {
         return formatDateKey(new Date(d));
-      } catch (e) {
+      } catch {
         return '';
       }
     };
@@ -56,12 +83,15 @@ function DeadlineScheduleModal({
           title: t.title || 'Untitled Task',
           description: t.description || '',
           dueDate: dateKey,
-          priority: (t.priority || 'MED').toUpperCase(),
+          priority: getPriorityMeta(t.priority).key,
           status: t.status || 'TO DO',
           projectName: t.projectName || 'Project',
           projectId: t.projectId,
           assigneeName: t.assigneeName,
           assigneeAvatar: t.assigneeAvatar,
+          overdue: isTaskOverdue(t),
+          dueToday: isTaskDueToday(t),
+          dueThisWeek: isTaskDueThisWeek(t),
           raw: t
         });
       }
@@ -70,17 +100,21 @@ function DeadlineScheduleModal({
     projects.forEach((p) => {
       const dateKey = getDueDateKey(p.dueDate);
       if (dateKey) {
+        const pseudoTask = { dueDate: dateKey, status: p.status === 'Completed' ? 'DONE' : 'ACTIVE' };
         list.push({
           id: p.id,
           type: 'project',
           title: p.name || 'Untitled Project',
           description: p.description || '',
           dueDate: dateKey,
-          priority: (p.priority || 'HIGH').toUpperCase(),
+          priority: getPriorityMeta(p.priority).key,
           status: p.status || 'Active',
           projectName: p.category || 'Initiative',
           projectId: p.id,
           progress: p.progress,
+          overdue: isTaskOverdue(pseudoTask),
+          dueToday: isTaskDueToday(pseudoTask),
+          dueThisWeek: isTaskDueThisWeek(pseudoTask),
           raw: p
         });
       }
@@ -141,33 +175,39 @@ function DeadlineScheduleModal({
   }, [year, month]);
 
   const filteredAgendaList = useMemo(() => {
-    return allDeadlines.filter((item) => {
-      if (selectedDateKey && item.dueDate !== selectedDateKey) {
-        return false;
-      }
+    return allDeadlines
+      .filter((item) => {
+        if (selectedDateKey && item.dueDate !== selectedDateKey) {
+          return false;
+        }
 
-      if (priorityFilter !== 'ALL') {
-        if (item.priority.toUpperCase() !== priorityFilter) return false;
-      }
+        if (deadlineFilter === 'TODAY' && !item.dueToday) return false;
+        if (deadlineFilter === 'THIS_WEEK' && !item.dueThisWeek) return false;
+        if (deadlineFilter === 'OVERDUE' && !item.overdue) return false;
 
-      if (statusFilter === 'PENDING' && item.status === 'DONE') return false;
-      if (statusFilter === 'DONE' && item.status !== 'DONE') return false;
+        if (priorityFilter !== 'ALL' && item.priority !== priorityFilter) {
+          return false;
+        }
 
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchTitle = item.title.toLowerCase().includes(q);
-        const matchProj = item.projectName.toLowerCase().includes(q);
-        const matchAssignee = item.assigneeName && item.assigneeName.toLowerCase().includes(q);
-        if (!matchTitle && !matchProj && !matchAssignee) return false;
-      }
+        if (statusFilter === 'PENDING' && item.status === 'DONE') return false;
+        if (statusFilter === 'DONE' && item.status !== 'DONE') return false;
 
-      return true;
-    }).sort((a, b) => {
-      const da = parseDateKey(a.dueDate);
-      const db = parseDateKey(b.dueDate);
-      return (da || 0) - (db || 0);
-    });
-  }, [allDeadlines, selectedDateKey, priorityFilter, statusFilter, searchQuery]);
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase().trim();
+          const matchTitle = item.title.toLowerCase().includes(q);
+          const matchProj = item.projectName.toLowerCase().includes(q);
+          const matchAssignee = item.assigneeName && item.assigneeName.toLowerCase().includes(q);
+          if (!matchTitle && !matchProj && !matchAssignee) return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => {
+        const da = parseDateKey(a.dueDate);
+        const db = parseDateKey(b.dueDate);
+        return (da || 0) - (db || 0);
+      });
+  }, [allDeadlines, selectedDateKey, deadlineFilter, priorityFilter, statusFilter, searchQuery]);
 
   if (!isOpen) return null;
 
@@ -176,6 +216,9 @@ function DeadlineScheduleModal({
       <div
         className="modal-card deadline-schedule-modal"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Deadline Schedule and Calendar"
       >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -187,7 +230,7 @@ function DeadlineScheduleModal({
                 Deadline Schedule & Calendar
               </h2>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                Track delivery milestones, project deadlines, and sprint deliverables
+                Track overdue items, today&apos;s deliverables, and upcoming sprint milestones
               </p>
             </div>
           </div>
@@ -252,6 +295,7 @@ function DeadlineScheduleModal({
                 const isSelected = day.dateKey === selectedDateKey;
                 const itemsOnDay = deadlinesByDate[day.dateKey] || [];
                 const count = itemsOnDay.length;
+                const hasOverdue = itemsOnDay.some((i) => i.overdue);
 
                 return (
                   <button
@@ -259,41 +303,34 @@ function DeadlineScheduleModal({
                     type="button"
                     className={`deadline-modal-day-card ${
                       !day.isCurrentMonth ? 'other-month' : ''
-                    } ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''}`}
-                    onClick={() => {
-                      if (isSelected) {
-                        setSelectedDateKey(null);
-                      } else {
-                        setSelectedDateKey(day.dateKey);
-                      }
-                    }}
+                    } ${isToday ? 'is-today' : ''} ${isSelected ? 'is-selected' : ''} ${
+                      hasOverdue ? 'has-overdue' : ''
+                    }`}
+                    onClick={() => setSelectedDateKey(isSelected ? null : day.dateKey)}
                   >
                     <div className="deadline-modal-day-top">
                       <span className="deadline-modal-day-num">{day.dayNumber}</span>
                       {count > 0 && (
-                        <span className="deadline-modal-day-badge">{count}</span>
+                        <span className={`deadline-modal-day-badge ${hasOverdue ? 'overdue' : ''}`}>
+                          {count}
+                        </span>
                       )}
                     </div>
 
                     <div className="deadline-modal-day-pills">
-                      {itemsOnDay.slice(0, 2).map((item) => {
-                        const pillPriority = (item.priority || 'med').toLowerCase();
-                        return (
-                          <div
-                            key={item.id}
-                            className={`deadline-modal-day-mini-pill ${
-                              item.type === 'project' ? 'proj' : pillPriority
-                            }`}
-                            title={item.title}
-                          >
-                            {item.title}
-                          </div>
-                        );
-                      })}
+                      {itemsOnDay.slice(0, 2).map((item) => (
+                        <div
+                          key={item.id}
+                          className={`deadline-modal-day-mini-pill ${
+                            item.type === 'project' ? 'proj' : item.priority.toLowerCase()
+                          }`}
+                          title={item.title}
+                        >
+                          {item.title}
+                        </div>
+                      ))}
                       {count > 2 && (
-                        <span className="deadline-modal-more-count">
-                          +{count - 2} more
-                        </span>
+                        <span className="deadline-modal-more-count">+{count - 2} more</span>
                       )}
                     </div>
                   </button>
@@ -321,8 +358,9 @@ function DeadlineScheduleModal({
             <div className="deadline-modal-search-box">
               <Search size={15} style={{ color: 'var(--text-muted)' }} />
               <input
+                ref={searchInputRef}
                 type="text"
-                placeholder="Search deadlines by title or project..."
+                placeholder="Search deadlines by title, project, or assignee..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="deadline-modal-search-input"
@@ -331,7 +369,8 @@ function DeadlineScheduleModal({
                 <button
                   type="button"
                   className="deadline-search-clear"
-                  onClick={() => setSearchQuery('')}
+                  onClick={handleClearSearch}
+                  aria-label="Clear search"
                 >
                   <X size={13} />
                 </button>
@@ -339,6 +378,27 @@ function DeadlineScheduleModal({
             </div>
 
             <div className="deadline-modal-filters-row">
+              <div className="deadline-filter-group">
+                <span className="deadline-filter-label">Window:</span>
+                <div className="deadline-filter-chips">
+                  {[
+                    { id: 'ALL', label: 'All' },
+                    { id: 'TODAY', label: 'Today' },
+                    { id: 'THIS_WEEK', label: 'This Week' },
+                    { id: 'OVERDUE', label: 'Overdue' }
+                  ].map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      className={`deadline-chip ${deadlineFilter === w.id ? 'active' : ''}`}
+                      onClick={() => setDeadlineFilter(w.id)}
+                    >
+                      {w.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="deadline-filter-group">
                 <span className="deadline-filter-label">Priority:</span>
                 <div className="deadline-filter-chips">
@@ -402,7 +462,7 @@ function DeadlineScheduleModal({
                   <p>
                     {selectedDateKey
                       ? 'No tasks or projects are due on this selected date.'
-                      : 'Try adjusting your search query or priority filters.'}
+                      : 'Try adjusting your deadline window, priority, or search query.'}
                   </p>
                   {onOpenCreateTask && (
                     <button
@@ -422,24 +482,23 @@ function DeadlineScheduleModal({
               ) : (
                 filteredAgendaList.map((item) => {
                   const isDone = item.status === 'DONE';
-                  const relLabel = getRelativeDeadlineLabel(item.dueDate);
-                  const isUrgent = relLabel.includes('Overdue') || relLabel === 'Due Today';
+                  const relLabel = getRelativeDeadlineLabel(item.dueDate, item.status);
+                  const isUrgent = item.overdue || relLabel === 'Due Today';
+                  const priorityMeta = getPriorityMeta(item.priority);
 
                   return (
                     <div
                       key={`${item.type}-${item.id}`}
                       className={`deadline-modal-item-row ${
                         item.type === 'project' ? 'is-project' : ''
-                      } ${isDone ? 'is-completed' : ''}`}
+                      } ${isDone ? 'is-completed' : ''} ${item.overdue ? 'is-overdue' : ''}`}
                     >
                       <div className="deadline-modal-item-left">
                         {item.type === 'task' ? (
                           <button
                             type="button"
                             className={`deadline-checkbox ${isDone ? 'checked' : ''}`}
-                            onClick={() =>
-                              onToggleTaskComplete && onToggleTaskComplete(item.id)
-                            }
+                            onClick={() => onToggleTaskComplete && onToggleTaskComplete(item.id)}
                             title={isDone ? 'Mark as incomplete' : 'Mark as complete'}
                           >
                             {isDone && <CheckSquare size={14} />}
@@ -463,16 +522,12 @@ function DeadlineScheduleModal({
                         >
                           <div className="deadline-modal-item-title-row">
                             <span
-                              className={`deadline-modal-item-title ${
-                                isDone ? 'strikethrough' : ''
-                              }`}
+                              className={`deadline-modal-item-title ${isDone ? 'strikethrough' : ''}`}
                             >
                               {item.title}
                             </span>
-                            <span
-                              className={`priority-tag priority-${(item.priority || 'med').toLowerCase()}`}
-                            >
-                              {item.priority}
+                            <span className={`priority-tag ${priorityMeta.className}`}>
+                              {priorityMeta.badgeLabel}
                             </span>
                           </div>
 
@@ -492,9 +547,7 @@ function DeadlineScheduleModal({
                       </div>
 
                       <div className="deadline-modal-item-right">
-                        <span
-                          className={`deadline-relative-tag ${isUrgent ? 'urgent' : ''}`}
-                        >
+                        <span className={`deadline-relative-tag ${isUrgent ? 'urgent' : ''}`}>
                           {relLabel}
                         </span>
                         <button

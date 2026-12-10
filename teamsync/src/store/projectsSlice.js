@@ -8,7 +8,9 @@ const loadSavedProjects = () => {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
     }
-  } catch (e) {}
+  } catch {
+    return initialProjects;
+  }
   return initialProjects;
 };
 
