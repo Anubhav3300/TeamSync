@@ -9,6 +9,7 @@ import TasksView from './components/TasksView';
 import CreateProjectModal from './components/modals/CreateProjectModal';
 import CreateTaskModal from './components/modals/CreateTaskModal';
 import TaskDetailsModal from './components/modals/TaskDetailsModal';
+import TaskLibraryModal from './components/modals/TaskLibraryModal';
 
 import { useAuth } from './context/AuthContext';
 import { useTheme } from './context/ThemeContext';
@@ -52,6 +53,8 @@ import {
 
 import {
   selectAllTeamMembers,
+  selectTeamImportStatus,
+  importTeamDirectoryFromApi,
   addTeamMember,
   deleteTeamMember,
   setTeamMembers,
@@ -83,6 +86,7 @@ function DashboardLayout() {
   const tasks = useSelector(selectAllTasks);
   const projects = useSelector(selectAllProjects);
   const teamMembers = useSelector(selectAllTeamMembers);
+  const teamImportStatus = useSelector(selectTeamImportStatus);
   const notifications = useSelector(selectAllNotifications);
   const activeReminders = useSelector(selectActiveDeadlineReminders);
   const syncStatus = useSelector(selectTasksSyncStatus);
@@ -93,6 +97,7 @@ function DashboardLayout() {
   const [tasksProjectFilter, setTasksProjectFilter] = useState('ALL');
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
   const [isCreateTaskOpen, setIsCreateTaskOpen] = useState(false);
+  const [isTaskLibraryOpen, setIsTaskLibraryOpen] = useState(false);
   const [createTaskDefaultStatus, setCreateTaskDefaultStatus] = useState('TO DO');
   const [createTaskDefaultDueDate, setCreateTaskDefaultDueDate] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState(null);
@@ -330,6 +335,17 @@ function DashboardLayout() {
       .catch((err) => showToast(`Sync failed: ${err}`));
   }, [dispatch, showToast]);
 
+  const handleSyncTeamDirectory = useCallback(() => {
+    dispatch(importTeamDirectoryFromApi())
+      .unwrap()
+      .then((members) => {
+        showToast(`Synced ${members.length} team directory records from DummyJSON.`);
+      })
+      .catch((err) => {
+        showToast(`Team sync failed: ${err}`);
+      });
+  }, [dispatch, showToast]);
+
   const handleAddTeamMember = useCallback(
     (newMember) => {
       dispatch(addTeamMember(newMember));
@@ -484,6 +500,7 @@ function DashboardLayout() {
               onDeadlineFilterChange={setTasksDeadlineFilter}
               initialProjectFilter={tasksProjectFilter}
               onProjectFilterChange={setTasksProjectFilter}
+              onOpenTaskLibrary={() => setIsTaskLibraryOpen(true)}
               onSyncTasks={handleSyncTasks}
               syncStatus={syncStatus}
             />
@@ -501,6 +518,8 @@ function DashboardLayout() {
               onTaskClick={(task) => setSelectedTaskId(task.id)}
               onToggleTaskComplete={handleToggleTaskComplete}
               onUpdateTaskStatus={handleUpdateTaskStatus}
+              onSyncTeamDirectory={handleSyncTeamDirectory}
+              teamImportStatus={teamImportStatus}
               showToast={showToast}
             />
           )}
@@ -575,6 +594,15 @@ function DashboardLayout() {
         onDeleteTask={handleDeleteTask}
         currentUser={currentUser}
         teamMembers={teamMembers}
+      />
+
+      <TaskLibraryModal
+        isOpen={isTaskLibraryOpen}
+        onClose={() => setIsTaskLibraryOpen(false)}
+        onImportTask={handleAddTask}
+        projects={projects}
+        existingTasks={tasks}
+        currentUser={currentUser}
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { authenticateUser, registerUser, DEFAULT_USERS } from '../data/authService';
@@ -16,20 +16,14 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
-  CheckCircle2,
-  Mail,
-  Lock,
-  User,
-  Shield
+  CheckCircle2
 } from 'lucide-react';
 
-function AuthView({ onLogin, initialMode = 'login', onBackToLanding }) {
+function AuthViewContent({ onLogin, initialMode = 'login', onBackToLanding }) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
   const { login } = useAuth();
 
-  const queryMode = searchParams.get('mode');
-  const [mode, setMode] = useState(queryMode || initialMode);
+  const [mode, setMode] = useState(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,16 +32,6 @@ function AuthView({ onLogin, initialMode = 'login', onBackToLanding }) {
   const [rememberMe, setRememberMe] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-
-  useEffect(() => {
-    if (queryMode) {
-      setMode(queryMode);
-    } else {
-      setMode(initialMode);
-    }
-    setErrorMsg('');
-    setSuccessMsg('');
-  }, [initialMode, queryMode]);
 
   const handleSuccessfulAuth = (user) => {
     if (onLogin) {
@@ -132,7 +116,7 @@ function AuthView({ onLogin, initialMode = 'login', onBackToLanding }) {
           </button>
         </div>
 
-        <div className="auth-banner-content">
+        <div className="auth-banner-content" style={{ margin: 'auto 0' }}>
           <h1 className="auth-headline">
             Systematize your workflow,<br />
             <span>elevate your team.</span>
@@ -140,31 +124,6 @@ function AuthView({ onLogin, initialMode = 'login', onBackToLanding }) {
           <p className="auth-subtext">
             The modern workspace for sprint planning, task tracking, and seamless team collaboration.
           </p>
-        </div>
-
-        <div className="auth-mockup-card">
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#4F46E5', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Zap size={14} />
-              <span>Real-time Workspace</span>
-            </span>
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Sprint 12 Active</span>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-            <div style={{ padding: '8px', background: 'var(--bg-subtle)', borderRadius: '6px' }}>
-              <div style={{ fontSize: '0.68rem', fontWeight: 700 }}>To Do (3)</div>
-              <div style={{ height: '6px', background: '#94A3B8', borderRadius: '4px', marginTop: '6px' }} />
-            </div>
-            <div style={{ padding: '8px', background: '#EFF6FF', borderRadius: '6px' }}>
-              <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#2563EB' }}>In Progress (4)</div>
-              <div style={{ height: '6px', background: '#3B82F6', borderRadius: '4px', marginTop: '6px' }} />
-            </div>
-            <div style={{ padding: '8px', background: '#ECFDF5', borderRadius: '6px' }}>
-              <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#059669' }}>Done (8)</div>
-              <div style={{ height: '6px', background: '#10B981', borderRadius: '4px', marginTop: '6px' }} />
-            </div>
-          </div>
         </div>
       </div>
 
@@ -465,6 +424,20 @@ function AuthView({ onLogin, initialMode = 'login', onBackToLanding }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function AuthView({ onLogin, initialMode = 'login', onBackToLanding }) {
+  const [searchParams] = useSearchParams();
+  const resolvedMode = searchParams.get('mode') || initialMode;
+
+  return (
+    <AuthViewContent
+      key={resolvedMode}
+      onLogin={onLogin}
+      initialMode={resolvedMode}
+      onBackToLanding={onBackToLanding}
+    />
   );
 }
 

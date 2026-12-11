@@ -14,7 +14,8 @@ import {
   Clock,
   RefreshCw,
   X,
-  History
+  History,
+  BookOpen
 } from 'lucide-react';
 import { getRelativeDeadlineLabel, isTaskOverdue } from '../utils/dateUtils';
 import {
@@ -46,6 +47,7 @@ function TasksView({
   initialProjectFilter = 'ALL',
   onProjectFilterChange,
   onSyncTasks,
+  onOpenTaskLibrary,
   syncStatus = { status: 'idle', error: null }
 }) {
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -221,6 +223,19 @@ function TasksView({
               </button>
             )}
           </div>
+
+          {onOpenTaskLibrary && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={onOpenTaskLibrary}
+              title="Browse New Task Library (DummyJSON)"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <BookOpen size={14} />
+              <span>Task Library</span>
+            </button>
+          )}
 
           {onSyncTasks && (
             <button

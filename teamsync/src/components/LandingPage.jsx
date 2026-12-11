@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -9,7 +9,6 @@ import {
   CheckSquare,
   BarChart3,
   Users,
-  Calendar,
   Zap,
   Globe,
   Palette,
@@ -20,10 +19,7 @@ import {
   FolderKanban,
   Target,
   ShieldCheck,
-  Clock,
-  TrendingUp,
-  Award,
-  ChevronRight
+  TrendingUp
 } from 'lucide-react';
 
 function LandingPage({ onLogin, onOpenAuth }) {

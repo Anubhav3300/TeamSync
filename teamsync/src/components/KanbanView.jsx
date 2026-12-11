@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { useDispatch } from 'react-redux';
 import { addTask } from '../store/tasksSlice';
 import { Search, Plus, RotateCcw, CheckSquare, User, Calendar, Folder, LayoutGrid, Table as TableIcon } from 'lucide-react';
@@ -18,9 +18,7 @@ function KanbanView({
   currentUser = null,
   onOpenCreateTask,
   onTaskClick,
-  onToggleTaskComplete,
   onUpdateTaskStatus,
-  onDeleteTask,
   searchQuery = '',
   onSwitchToTableView
 }) {
@@ -36,28 +34,31 @@ function KanbanView({
   const [addingTaskColId, setAddingTaskColId] = useState(null);
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
 
-  const handleQuickCreateTask = (colId) => {
-    if (!quickTaskTitle.trim()) return;
-    const targetProject = projects.find((p) => p.id === selectedProject) || projects[0];
-    const newTask = {
-      id: 'tsk-' + Date.now(),
-      title: quickTaskTitle.trim(),
-      description: 'Quickly added from Kanban board.',
-      projectId: targetProject?.id || 'proj-1',
-      projectName: targetProject?.name || 'Workspace Initiative',
-      status: colId,
-      priority: 'MEDIUM',
-      assigneeName: currentUser?.name || 'Rohan Verma',
-      assigneeId: currentUser?.id || 'usr-1',
-      dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
-      progress: colId === 'DONE' ? 100 : 0,
-      subtasks: [],
-      comments: []
-    };
-    dispatch(addTask(newTask));
-    setAddingTaskColId(null);
-    setQuickTaskTitle('');
-  };
+  const handleQuickCreateTask = useCallback(
+    (colId) => {
+      if (!quickTaskTitle.trim()) return;
+      const targetProject = projects.find((p) => p.id === selectedProject) || projects[0];
+      const newTask = {
+        id: 'tsk-' + Date.now(),
+        title: quickTaskTitle.trim(),
+        description: 'Quickly added from Kanban board.',
+        projectId: targetProject?.id || 'proj-1',
+        projectName: targetProject?.name || 'Workspace Initiative',
+        status: colId,
+        priority: 'MED',
+        assigneeName: currentUser?.name || 'Rohan Verma',
+        assigneeId: currentUser?.id || 'usr-1',
+        dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+        progress: colId === 'DONE' ? 100 : 0,
+        subtasks: [],
+        comments: []
+      };
+      dispatch(addTask(newTask));
+      setAddingTaskColId(null);
+      setQuickTaskTitle('');
+    },
+    [quickTaskTitle, projects, selectedProject, currentUser, dispatch]
+  );
 
   const query = (searchQuery || localSearch).toLowerCase().trim();
 
@@ -159,7 +160,9 @@ function KanbanView({
             spread: 60,
             origin: { y: 0.7 }
           });
-        } catch (err) { }
+        } catch {
+          // ignore confetti errors in headless environments
+        }
       }
     }
   };
@@ -175,7 +178,9 @@ function KanbanView({
           spread: 55,
           origin: { y: 0.7 }
         });
-      } catch (err) { }
+      } catch {
+        // ignore confetti errors in headless environments
+      }
     }
   };
 

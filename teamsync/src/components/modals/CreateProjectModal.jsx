@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { X, Plus, FolderPlus } from 'lucide-react';
 
 function CreateProjectModal({ isOpen, onClose, onAddProject, teamMembers = [] }) {

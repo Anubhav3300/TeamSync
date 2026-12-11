@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
 
 const ThemeContext = createContext(null);
 
@@ -6,7 +6,7 @@ export function ThemeProvider({ children }) {
   const [theme, setTheme] = useState(() => {
     try {
       return localStorage.getItem('teamsync_theme') || 'light';
-    } catch (e) {
+    } catch {
       return 'light';
     }
   });
@@ -15,7 +15,9 @@ export function ThemeProvider({ children }) {
     document.documentElement.setAttribute('data-theme', theme);
     try {
       localStorage.setItem('teamsync_theme', theme);
-    } catch (e) {}
+    } catch {
+      // ignore storage write errors
+    }
   }, [theme]);
 
   const toggleTheme = () => {
@@ -32,6 +34,7 @@ export function ThemeProvider({ children }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useTheme() {
   const context = useContext(ThemeContext);
   if (!context) {

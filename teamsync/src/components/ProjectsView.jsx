@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
-import { Search, Plus, Trash2, Folder, User, CheckSquare } from 'lucide-react';
+import { useState } from 'react';
+import { Search, Plus, Trash2, FolderPlus, User, CheckSquare } from 'lucide-react';
 
 function ProjectsView({
   projects,
   onOpenCreateProject,
   onSelectProject,
   onDeleteProject,
-  onClearAllProjects,
-  onLoadSampleData,
   teamMembers,
   searchQuery
 }) {

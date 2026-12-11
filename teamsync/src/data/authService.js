@@ -75,7 +75,7 @@ export function getRegisteredUsers() {
 
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(cleanUsers));
     return cleanUsers;
-  } catch (e) {
+  } catch {
     return DEFAULT_USERS;
   }
 }
@@ -172,7 +172,7 @@ export function getStoredSession() {
   try {
     const raw = localStorage.getItem(CURRENT_USER_KEY);
     return raw ? JSON.parse(raw) : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 }

@@ -6465,3 +6465,37 @@ a {
   gap: 5px;
   flex-shrink: 0;
 }
+
+
+/* Task Library Modal Styles */
+
+.task-library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.task-library-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.task-library-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.task-library-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-main);
+}

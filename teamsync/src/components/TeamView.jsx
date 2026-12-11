@@ -1,17 +1,16 @@
-import React, { useState, useMemo } from 'react';
-import { UserPlus, Trash2, Plus, X, Send, ShieldCheck, Search, RotateCcw, ChevronDown, ChevronUp, Clock, BarChart2 } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { UserPlus, Trash2, Plus, X, Send, ShieldCheck, Search, RotateCcw, ChevronDown, ChevronUp, Clock, BarChart2, RefreshCw, AlertCircle } from 'lucide-react';
 
 function TeamView({
   teamMembers = [],
   currentUser,
   tasks = [],
-  projects = [],
   onAddTeamMember,
   onDeleteTeamMember,
   onOpenCreateTask,
   onTaskClick,
-  onToggleTaskComplete,
-  onUpdateTaskStatus,
+  onSyncTeamDirectory,
+  teamImportStatus = { status: 'idle', error: null },
   showToast
 }) {
   const [showAddModal, setShowAddModal] = useState(false);
@@ -181,6 +180,25 @@ function TeamView({
         </div>
 
         <div className="page-header-actions">
+          {onSyncTeamDirectory && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={onSyncTeamDirectory}
+              disabled={teamImportStatus.status === 'loading'}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              title="Sync team directory from DummyJSON"
+            >
+              <RefreshCw
+                size={15}
+                className={teamImportStatus.status === 'loading' ? 'spin-icon' : ''}
+              />
+              <span>
+                {teamImportStatus.status === 'loading' ? 'Syncing Directory...' : 'Sync Directory'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             className="btn-primary"
@@ -192,6 +210,13 @@ function TeamView({
           </button>
         </div>
       </div>
+
+      {teamImportStatus.status === 'failed' && teamImportStatus.error && (
+        <div className="inline-error-banner" role="alert">
+          <AlertCircle size={15} />
+          <span>{teamImportStatus.error}</span>
+        </div>
+      )}
 
       <div className="team-controls-bar">
         <div className="team-search-wrap">
